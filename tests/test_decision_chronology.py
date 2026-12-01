@@ -70,8 +70,10 @@ def test_execution_day_shock_cannot_change_decision(monkeypatch, tmp_path, versi
     pd.testing.assert_frame_equal(a, b)
     if version == 2:
         v2cfg['turnover_cap'] = .2
+        run(0., tmp_path / 'within_cap', capped=True)
         with pytest.raises(ValueError, match='execution turnover cap exceeded'):
             run(20., tmp_path / 'cap', capped=True)
+        assert not (tmp_path / 'cap' / 'returns.parquet').exists()
 
 
 def test_drift_rejects_missing_held_return():

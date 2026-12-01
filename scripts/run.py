@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from qcore.splits import Splits, guard  # noqa: E402
 
+from peerrel.accounting import realised_pnl
 from peerrel.config import INTERIM, PROCESSED, RESEARCH, RESULTS, ROOT  # noqa: E402
 
 PREREG = RESEARCH / "preregistration.md"
@@ -138,7 +139,7 @@ def step_paper(signal_date: str) -> None:
     w[w["date"] == t].to_csv(out / "weights.csv", index=False)
     (out / "README.md").write_text(
         f"# Paper portfolio formed on {t.date()}\n\nSimulated live evaluation, not real trading. Weights were "
-        f"generated after the {t.date()} close for execution at the next close. Outcome is recorded "
+        f"generated after the {t.date()} close; exact target weights at the next close are an idealized simulation requiring that close and NAV, not actual fills. Outcome is recorded "
         f"after the following month-end with `run.py paper-record {t:%Y-%m}`.\n")
     print("wrote", out)
 
@@ -151,7 +152,7 @@ def step_paper_record(month: str) -> None:
     w = pd.read_csv(ROOT / "paper_trading" / f"{t:%Y-%m}" / "weights.csv")
     realised = panel.loc[t].set_index("ticker")["ret_fwd"]
     w["ret"] = w["ticker"].map(realised)
-    res = w.groupby("book").apply(lambda g: (g["w"] * g["ret"].fillna(0)).sum()).rename("gross_ret")
+    res = w.groupby("book").apply(lambda g: realised_pnl(g["w"], g["ret"])).rename("gross_ret")
     costs = rets[rets["date"] == t].set_index("book")[["cost", "borrow"]]
     out = pd.concat([res, costs], axis=1)
     out["net_ret_before_financing"] = out["gross_ret"] - out["cost"] - out["borrow"]

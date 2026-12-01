@@ -1,7 +1,9 @@
 """v2 monthly walk-forward runner. Same month loop, universe, PCA risk model, costs and fills as v1
 (src/peerrel/backtest.py); adds style-neutral rows, a turnover cap, tiered borrow and style-model risk splits.
 
-Signal bar: month-end t (data <= t). Trades fill at the t+1 close and are held to the next month's t+1 close.
+Signal bar: month-end t (data <= t). Exact target weights are assumed at the next trading close and held to the next month's close.
+This idealization requires future close prices and NAV; it is not an actual fill model.
+A turnover cap breach after execution-day drift aborts the run, including initial entry.
 A book spec is a dict: signal (v1 book name giving the score), neutral (industry scheme or None), style (bool),
 turnover (bool), borrow ('flat' = v1: 25 bp charged in accounting only; 'tiered' = in objective and accounting).
 """

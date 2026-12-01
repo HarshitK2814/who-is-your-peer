@@ -68,8 +68,9 @@ def main():
       f"Pre-registration v2 hash `{hash12()}` (frozen in commit `prereg-v2: freeze` before any v2 hypothesis statistic). "
       "v1 results are unchanged.")
     A("")
-    A("**Timing.** Composite computed at month-end signal bar t (prices <= t, filings filed before t); filled at the t+1 close; "
-      "held to the next month's t+1 close. Style-model factor returns use days <= t with exposures lagged one month-end.")
+    A("**Timing.** Composite computed at month-end signal bar t (prices <= t, filings filed before t); idealized exact target weights at the next trading close; "
+      "held to the next month's close. Sizing exact weights requires future close prices and NAV; these are not actual fills. "
+      "Turnover-capped runs abort if execution-day drift breaches the cap, including initial entry. Style-model factor returns use days <= t with exposures lagged one month-end.")
     A("**Costs and capacity (apply to every return below).** $100M NAV, beta-neutral, gross cap 200%, half-spread from the "
       "Abdi-Ranaldo estimate plus square-root impact (Y = 0.5), 20 bp on forced exits, borrow 25/50/150 bp/yr by market-cap rank "
       "(an assumption; no free stock-loan data), excess over the 1-month T-bill. Capacity: see section D2.")

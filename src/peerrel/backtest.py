@@ -6,9 +6,10 @@ At each month-end t (signal bar = last trading day <= t):
   2. risk model from the trailing 252 trading days (<= signal bar);
   3. scores for every peer scheme; alpha = IC * idio-vol * score;
   4. each book optimised from previous weights drifted only through the signal close;
-  5. positions filled at the t+1 close and held to the next month's t+1 close (ret_fwd).
+  5. idealized exact target weights at the t+1 close and held to the next month's t+1 close (ret_fwd).
 Nothing dated after the signal bar enters steps 1-4 (enforced by tests/test_lookahead.py).
-Trading costs use holdings drifted to the execution close; target weights are fixed at decision time.
+Trading costs use holdings drifted to the execution close; targets are fixed at decision time.
+Exact close weights require the future close prices and NAV and are not actual fills.
 """
 
 from __future__ import annotations
