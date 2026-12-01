@@ -18,7 +18,7 @@ import pandas as pd
 
 from peerrel import risk
 from peerrel.backtest import PEER_SCHEMES, Backtest, book_signal, eligible
-from peerrel.accounting import industry_exposure, realised_pnl, scaled_cost_inputs
+from peerrel.accounting import drift_weights, industry_exposure, realised_pnl, scaled_cost_inputs, validate_months
 from peerrel.portfolio import trade_cost
 from peerrel.signals.peers import resolve_small_groups
 from peerrel.signals.scores import theme_scores
@@ -39,10 +39,12 @@ NEW_BOOKS = ["V0_FF49", "SN_FF49", "SIN_FF49", "T_FF49", "TSIN_FF49"]
 class BacktestV2(Backtest):
     def run_v2(self, dates: list[pd.Timestamp], out_dir: Path, specs: dict[str, dict], v2cfg: dict,
                expo_table: pd.DataFrame, hist: sm.StyleHistory) -> pd.DataFrame:
+        validate_months(dates)
         out_dir.mkdir(parents=True, exist_ok=True)
         cfg, opt = self.cfg, self.opt
         books = list(specs)
         prev_w = {b: pd.Series(dtype=float) for b in books}
+        prev_exec = None
         rows, weights = [], []
         expo_by_date = {d: g.set_index("ticker") for d, g in expo_table.groupby("date")}
         t0 = time.time()
@@ -51,6 +53,9 @@ class BacktestV2(Backtest):
             self._warmup_clusters(warm)
         for i, t in enumerate(dates):
             sig_day = self.months.loc[t, "signal_day"]
+            exec_day = self.months.loc[t, "exec_day"]
+            if pd.isna(exec_day) or exec_day <= sig_day or (prev_exec is not None and sig_day < prev_exec):
+                raise ValueError('invalid signal/execution chronology')
             x = eligible(self.panel.loc[t], cfg).drop(columns=cfg.exclude_characteristics, errors="ignore")
             themes_raw = theme_scores(x, None)
             x = x[themes_raw.notna().sum(axis=1) >= 3]
@@ -93,16 +98,23 @@ class BacktestV2(Backtest):
                 s, _ = book_signal(sp["signal"], x, labels)
                 s = s.reindex(x.index).fillna(0.0).to_numpy()
                 alpha = cfg.ic * idio_m * s
-                w0 = prev_w[b].reindex(order).fillna(0.0).to_numpy()
-                exit_w = prev_w[b].drop(order, errors="ignore")
+                decision_w = drift_weights(prev_w[b], self.daily_ret, prev_exec, sig_day)
+                w0 = decision_w.reindex(order).fillna(0.0).to_numpy()
+                decision_exits = decision_w.drop(order, errors="ignore")
                 H = pd.get_dummies(labels[sp["neutral"]]).to_numpy(dtype=float) if sp["neutral"] else None
                 tiered = sp["borrow"] == "tiered"
                 borrow_m = tier_bps / 1e4 / 12 if tiered else None
                 w, info = optimise_v2(alpha, beta, L, d, w0, opt_hs, opt_vol, adv, opt, H=H, S=S if sp["style"] else None,
                                       style_tol=v2cfg["style_tol"],
                                       turnover_cap=v2cfg["turnover_cap"] if sp["turnover"] else None,
-                                      borrow_m=borrow_m)
-                dw = w - w0
+                                      borrow_m=borrow_m, exit_turnover=float(decision_exits.abs().sum() / 2))
+                if info["failed"]:
+                    raise ValueError(f"optimisation failed for {b} at {t}: {info['status']}")
+                execution_w = drift_weights(decision_w, self.daily_ret, sig_day, exec_day)
+                exit_w = execution_w.drop(order, errors="ignore")
+                dw = w - execution_w.reindex(order).fillna(0.0).to_numpy()
+                if sp["turnover"] and (np.abs(dw).sum() + exit_w.abs().sum()) / 2 > v2cfg["turnover_cap"] + 1e-6:
+                    raise ValueError(f"execution turnover cap exceeded for {b} at {t}")
                 c = trade_cost(dw, hs, vol_d, adv, opt) * cfg.cost_multiplier
                 c += float((np.abs(exit_w) * 0.002).sum()) * cfg.cost_multiplier
                 gross_pnl = realised_pnl(w, x["ret_fwd"].to_numpy())
@@ -128,8 +140,8 @@ class BacktestV2(Backtest):
                 held = pd.Series(w, index=order)
                 held = held[held != 0]
                 weights.append(pd.DataFrame({"date": t, "book": b, "ticker": held.index, "w": held.to_numpy()}))
-                nav = 1.0 + gross_pnl
-                prev_w[b] = held * (1 + pd.Series(r, index=order).reindex(held.index)) / nav
+                prev_w[b] = held
+            prev_exec = exec_day
             print(f"\r{i + 1}/{len(dates)} {t.date()} n={len(order)} {time.time() - t0:.0f}s", end="", flush=True)
         print()
         res = pd.DataFrame(rows)

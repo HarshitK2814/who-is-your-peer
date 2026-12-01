@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from peerrel.portfolio import OptConfig, optimise
 from peerrel.v2.portfolio import optimise_v2, tier_borrow_bps
@@ -35,12 +36,21 @@ def test_style_rows_and_turnover_cap_hold():
     assert not info["fallback"] and np.abs(w2 - w1).sum() / 2 <= 0.05 + 1e-6
 
 
-def test_infeasible_cap_falls_back_and_flags():
+def test_infeasible_cap_fails_safely():
     p = _problem()
     w0 = np.where(np.arange(60) % 2 == 0, 0.04, -0.04) * 1.0       # beta-unbalanced start, tight cap cannot fix it
-    w, info = optimise_v2(p["alpha"], p["beta"], p["L"], p["d"], w0, p["half_spread"], p["daily_vol"], p["adv"], CFG,
-                          turnover_cap=1e-4)
-    assert info["fallback"] and not info["failed"] and abs(p["beta"] @ w) < 1e-6
+    with pytest.raises(ValueError, match='turnover-constrained'):
+        optimise_v2(p["alpha"], p["beta"], p["L"], p["d"], w0, p["half_spread"], p["daily_vol"], p["adv"], CFG,
+                    turnover_cap=1e-4)
+
+
+def test_forced_exits_consume_turnover_budget():
+    p = _problem()
+    args = (p['alpha'], p['beta'], p['L'], p['d'], np.zeros(60), p['half_spread'], p['daily_vol'], p['adv'], CFG)
+    w, _ = optimise_v2(*args, turnover_cap=.05, exit_turnover=.04)
+    assert np.abs(w).sum() / 2 + .04 <= .05 + 1e-6
+    with pytest.raises(ValueError, match='forced exits'):
+        optimise_v2(*args, turnover_cap=.05, exit_turnover=.06)
 
 
 def test_borrow_cost_discourages_shorting_a_name():

@@ -1,4 +1,4 @@
-"""With all v2 options off the v2 runner must reproduce the sealed v1 C_FF49 returns (first months).
+"""With all v2 options off the v2 runner must reproduce a fresh v1 C_FF49 run.
 Needs the git-ignored data; skips itself on a fresh clone."""
 
 import sys
@@ -8,12 +8,11 @@ import pandas as pd
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-V1 = ROOT / "results" / "runs" / "20260926-1702_full_main" / "returns.parquet"
 PANEL = ROOT / "data" / "processed" / "panel.parquet"
-pytestmark = pytest.mark.skipif(not (V1.exists() and PANEL.exists()), reason="needs local data")
+pytestmark = pytest.mark.skipif(not PANEL.exists(), reason="needs local data")
 
 
-def test_parity_first_three_months():
+def test_parity_first_three_months(tmp_path):
     sys.path.insert(0, str(ROOT / "scripts" / "v2"))
     from common import CFG, load_bt, signal_dates
     from peerrel.v2 import styledata
@@ -24,10 +23,9 @@ def test_parity_first_three_months():
     table, hist = styledata.load_or_build(ROOT, panel, bt.daily_ret, bt.ffd["Mkt-RF"], bt.months.reset_index(),
                                           bt.static_groups["FF49"], bt.cfg)
     dates = signal_dates(panel, "2012-01-01", "2012-03-31")
-    import tempfile
-    res = bt.run_v2(dates, Path(tempfile.mkdtemp()), {"P_FF49": SPECS["P_FF49"]}, CFG["v2"], table, hist)
-    v1 = pd.read_parquet(V1)
-    v1 = v1[v1.book == "C_FF49"].set_index("date").loc[dates]
+    bt0.cfg.books = ['C_FF49']
+    v1 = bt0.run(dates, tmp_path / 'v1').set_index('date')
+    res = bt.run_v2(dates, tmp_path / 'v2', {"P_FF49": SPECS["P_FF49"]}, CFG["v2"], table, hist)
     got = res.set_index("date")
     assert (got["excess_ret"] - v1["excess_ret"]).abs().max() < 5e-5
-    assert (got["turnover_in_universe"] - v1["turnover"]).abs().max() < 5e-4
+    assert (got["turnover"] - v1["turnover"]).abs().max() < 5e-4
