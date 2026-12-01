@@ -18,6 +18,7 @@ import pandas as pd
 
 from peerrel import risk
 from peerrel.backtest import PEER_SCHEMES, Backtest, book_signal, eligible
+from peerrel.accounting import realised_pnl, scaled_cost_inputs
 from peerrel.portfolio import trade_cost
 from peerrel.signals.peers import resolve_small_groups
 from peerrel.signals.scores import theme_scores
@@ -68,9 +69,10 @@ class BacktestV2(Backtest):
             labels = {s: resolve_small_groups(groups, s) for s in PEER_SCHEMES}
 
             idio_m = np.sqrt(d * 21)
-            hs = (x["spread"].fillna(x["spread"].median()).clip(lower=0.0002) / 2).to_numpy() * cfg.cost_multiplier
+            hs = (x["spread"].fillna(x["spread"].median()).clip(lower=0.0002) / 2).to_numpy()
             vol_d = x["vol_63d"].fillna(x["vol_63d"].median()).to_numpy()
             adv = x["adv_63d"].to_numpy()
+            opt_hs, opt_vol = scaled_cost_inputs(hs, vol_d, cfg.cost_multiplier)
             r = x["ret_fwd"]
             r = r.fillna(0.0).to_numpy()
             rf_next = float(self.ffm["RF"].get(t + pd.offsets.MonthEnd(1), np.nan))
@@ -96,14 +98,14 @@ class BacktestV2(Backtest):
                 H = pd.get_dummies(labels[sp["neutral"]]).to_numpy(dtype=float) if sp["neutral"] else None
                 tiered = sp["borrow"] == "tiered"
                 borrow_m = tier_bps / 1e4 / 12 if tiered else None
-                w, info = optimise_v2(alpha, beta, L, d, w0, hs, vol_d, adv, opt, H=H, S=S if sp["style"] else None,
+                w, info = optimise_v2(alpha, beta, L, d, w0, opt_hs, opt_vol, adv, opt, H=H, S=S if sp["style"] else None,
                                       style_tol=v2cfg["style_tol"],
                                       turnover_cap=v2cfg["turnover_cap"] if sp["turnover"] else None,
                                       borrow_m=borrow_m)
                 dw = w - w0
                 c = trade_cost(dw, hs, vol_d, adv, opt) * cfg.cost_multiplier
                 c += float((np.abs(exit_w) * 0.002).sum())
-                gross_pnl = float(w @ r)
+                gross_pnl = realised_pnl(w, x["ret_fwd"].to_numpy())
                 net_dollar = float(w.sum())
                 short = np.where(w < 0, -w, 0.0)
                 borrow = float((tier_bps / 1e4 / 12) @ short) if tiered else cfg.borrow_bps / 1e4 / 12 * float(short.sum())

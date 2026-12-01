@@ -1,0 +1,7 @@
+{
+  "status": "exploratory data coverage, not portfolio PnL",
+  "rows": 580660,
+  "missing_forward_returns": 4489,
+  "policy": "new runner fails when a nonzero holding has an unknown outcome",
+  "limitations": "coverage does not resolve survivorship, delistings or borrow availability"
+}

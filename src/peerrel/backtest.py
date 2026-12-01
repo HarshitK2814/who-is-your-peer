@@ -21,6 +21,7 @@ import numpy as np
 import pandas as pd
 
 from peerrel import risk
+from peerrel.accounting import realised_pnl, scaled_cost_inputs
 from peerrel.portfolio import OptConfig, optimise, trade_cost
 from peerrel.signals.peers import SCHEMES, resolve_small_groups, return_clusters
 from peerrel.signals.scores import THEMES, composite, decompose, theme_scores
@@ -138,18 +139,20 @@ class Backtest:
             labels = {s: resolve_small_groups(groups, s) for s in PEER_SCHEMES}
 
             idio_m = np.sqrt(d * 21)
-            hs = (x["spread"].fillna(x["spread"].median()).clip(lower=0.0002) / 2).to_numpy() * cfg.cost_multiplier
+            hs = (x["spread"].fillna(x["spread"].median()).clip(lower=0.0002) / 2).to_numpy()
             vol_d = x["vol_63d"].fillna(x["vol_63d"].median()).to_numpy()
             adv = x["adv_63d"].to_numpy()
+            opt_hs, opt_vol = scaled_cost_inputs(hs, vol_d, cfg.cost_multiplier)
             r = x["ret_fwd"]
             n_missing_ret = int(r.isna().sum())
             r = r.fillna(0.0).to_numpy()
             rf_next = float(self.ffm["RF"].get(t + pd.offsets.MonthEnd(1), np.nan))
 
             # diagnostics: rank IC of themes and composite versus the forward return
-            if r.std() > 0:
+            observed_returns = x["ret_fwd"].replace([np.inf, -np.inf], np.nan)
+            if observed_returns.std() > 0:
                 sc = themes_raw.reindex(x.index).assign(composite=composite(themes_raw.reindex(x.index)))
-                ic = sc.corrwith(pd.Series(r, index=x.index), method="spearman")
+                ic = sc.corrwith(observed_returns, method="spearman")
                 ics.append(ic.rename(t))
 
             for b in cfg.books:
@@ -161,11 +164,11 @@ class Backtest:
                 H = None
                 if neutral:
                     H = pd.get_dummies(labels[neutral]).to_numpy(dtype=float)
-                w = optimise(alpha, beta, L, d, w0, hs, vol_d, adv, opt, H)
+                w = optimise(alpha, beta, L, d, w0, opt_hs, opt_vol, adv, opt, H)
                 dw = w - w0
                 c = trade_cost(dw, hs, vol_d, adv, opt) * cfg.cost_multiplier
                 c += float((np.abs(exit_w) * 0.002).sum())          # forced exits at a flat 20 bp
-                gross_pnl = float(w @ r)
+                gross_pnl = realised_pnl(w, x["ret_fwd"].to_numpy())
                 net_dollar = float(w.sum())
                 borrow = cfg.borrow_bps / 1e4 / 12 * float(-w[w < 0].sum())
                 excess = gross_pnl - net_dollar * (rf_next if np.isfinite(rf_next) else 0.0) - borrow - c

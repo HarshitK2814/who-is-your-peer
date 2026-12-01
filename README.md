@@ -24,6 +24,53 @@ browser and adds three 3D views: an industry landscape, a 1,000-stock peer map a
 
 ---
 
+## Rigor update (2026-12-01)
+
+**Historical results below are preserved, not rerun under the corrected accounting.** The 2× cost
+stress used the old objective, which scaled the spread twice; its reported Sharpe is historical and
+is not a validated result of the corrected stress. At multiplier 1 the objective is unchanged.
+The old runners also treated missing forward returns as zero, including for held securities. The
+new runners fail on a missing or non-finite return for any nonzero holding; missing outcomes for
+unheld securities do not affect PnL. The v1 rank-IC diagnostic now excludes missing outcomes rather
+than treating them as zero. It can still be affected by selection into observed outcomes.
+
+The spread and volatility inputs to both optimizers now scale once with the cost multiplier, so
+both spread and square-root impact in the objective match the multiplier applied to realized trading
+cost. The separate forced-exit charge remains 20 bp and is not multiplied. The current diagnostic
+covers the cached panel: 580,660 rows and 4,489 missing forward returns; this is all panel rows,
+not the count of missing held positions or delistings. Of these, 4,455 are in the final
+cached signal month (August 2026), whose next-month outcomes are unavailable in this panel;
+the remaining 34 occur earlier. Reproduce it with
+`python scripts/rigor_diagnostics.py`; see [`results/rigor/`](results/rigor/) and
+[`research/rigor_evidence.md`](research/rigor_evidence.md). This check does not calculate PnL.
+
+**Seen data and independence.** V1 development and validation (2012–2019) were examined before its
+freeze; the 2020–2023 test was computed after that freeze but has since been seen. The v1 recent
+results through 2026-07 were also seen. V2 explicitly treats 2012–2019 as design data and
+2020–2026-07 as seen and descriptive; only prospective tracking from the November 2026 signal was
+identified as unseen at the v2 freeze. A frozen protocol does not make an already observed period
+fresh evidence for subsequent changes. No new out-of-sample performance is claimed here.
+
+**Timing and limitations.** Features use information through the last trading day of month t;
+filings use the project's next-day availability convention. The assumed fill is the close of the
+first trading day after month-end, and returns run to the corresponding next-month close. The
+look-ahead tests cover selected transformations, not every data vintage or execution assumption.
+The price universe excludes many delisted firms; missing-return rejection cannot recover delisting
+proceeds or correct survivorship. Static classifications may not represent historical industries.
+Turnover excludes forced exits; their flat cost omits impact and the stress multiplier. Portfolio
+weights drift using gross PnL rather than net NAV, and the monthly risk-free and borrow conventions
+are approximations. Borrow availability, recalls, fees and execution capacity are assumed, not
+observed; optimizer tolerances and fallback behavior need further audit. Industry-relative scores
+do not guarantee industry-neutral positions. These limits affect the historical results too.
+
+**Method context.** [Gatev, Goetzmann and Rouwenhorst](https://repec.som.yale.edu/icfpub/publications/2573.pdf)
+examine delayed trading and transaction costs in pairs trading; that is context, not a replication
+of this stock-selection strategy. The [SEC's EDGAR API documentation](https://www.sec.gov/search-filings/edgar-application-programming-interfaces)
+explains the changing XBRL data sources; the availability convention is not itself proof of a
+point-in-time vintage. [MSCI's index policies](https://app2.msci.com/eqb/methodology/meth_docs/MSCI_Index_Policies.pdf)
+discuss price and index maintenance policies, which do not establish an executable delisting price.
+See the evidence note for which source passages were actually read.
+
 ## 1. The research: what the filings say
 
 | Filing | Quote (verbatim) |
@@ -73,7 +120,7 @@ flowchart LR
 
 ![Peer definitions](results/figures/readme_peers.png)
 
-* **Robust:** test Sharpe 0.63-0.70 across 2× costs, a top-500 universe and a no-momentum composite; in the top 500
+* **Historical sensitivity:** test Sharpe 0.63-0.70 across 2× costs, a top-500 universe and a no-momentum composite (the 2× cost objective had the scaling bug described above); in the top 500
   it is significant (p = 0.004), labelled as a robustness check, not the primary test.
 * **Turn-taking:** industry bets won in 2020-23, stock picking within industries won in 2024-26 (-0.35 for B).
 * **The full composite has no reliable net alpha over 2012-26** (Sharpe ≈ 0): a value-tilted multi-factor that lost
@@ -97,8 +144,8 @@ flowchart LR
 * Every run, including the data bugs found and fixed, is in [`research/experiment_log.md`](research/experiment_log.md).
 * Look-ahead shift test, point-in-time tests, scoring and statistics tests in `tests/`.
 * **Survivorship is measured, not ignored:** free prices cover currently listed firms only; coverage of the large
-  firms listed at the time was 54% (2012), 82% (2020), 93% (2023). Absolute Sharpes are biased up; comparisons
-  between books share the same universe.
+  firms listed at the time was 54% (2012), 82% (2020), 93% (2023). Survivorship can bias results; its direction and effect on comparisons are not established.
+  The books share the same selected universe, which does not remove the bias.
 
 ## 7. Reproduce
 
