@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 from peerrel import risk
-from peerrel.accounting import realised_pnl, scaled_cost_inputs
+from peerrel.accounting import industry_exposure, realised_pnl, scaled_cost_inputs
 from peerrel.portfolio import OptConfig, optimise, trade_cost
 from peerrel.signals.peers import SCHEMES, resolve_small_groups, return_clusters
 from peerrel.signals.scores import THEMES, composite, decompose, theme_scores
@@ -167,13 +167,14 @@ class Backtest:
                 w = optimise(alpha, beta, L, d, w0, opt_hs, opt_vol, adv, opt, H)
                 dw = w - w0
                 c = trade_cost(dw, hs, vol_d, adv, opt) * cfg.cost_multiplier
-                c += float((np.abs(exit_w) * 0.002).sum())          # forced exits at a flat 20 bp
+                c += float((np.abs(exit_w) * 0.002).sum()) * cfg.cost_multiplier          # forced exits at a flat 20 bp
                 gross_pnl = realised_pnl(w, x["ret_fwd"].to_numpy())
                 net_dollar = float(w.sum())
                 borrow = cfg.borrow_bps / 1e4 / 12 * float(-w[w < 0].sum())
                 excess = gross_pnl - net_dollar * (rf_next if np.isfinite(rf_next) else 0.0) - borrow - c
-                rows.append({"date": t, "book": b, "excess_ret": excess, "gross_ret": gross_pnl,
-                             "cost": c, "borrow": borrow, "turnover": float(np.abs(dw).sum()) / 2,
+                rows.append({**industry_exposure(w, groups["FF49"]), "date": t, "book": b, "excess_ret": excess, "gross_ret": gross_pnl,
+                             "cost": c, "borrow": borrow, "turnover": float((np.abs(dw).sum() + np.abs(exit_w).sum()) / 2),
+                             "turnover_in_universe": float(np.abs(dw).sum() / 2),
                              "gross_exposure": float(np.abs(w).sum()), "net_dollar": net_dollar,
                              "n_long": int((w > 0).sum()), "n_short": int((w < 0).sum()),
                              "exante_vol": float(np.sqrt(np.sum((L.T @ w) ** 2) + np.sum(d * w**2)) * np.sqrt(252)),

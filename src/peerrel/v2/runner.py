@@ -18,7 +18,7 @@ import pandas as pd
 
 from peerrel import risk
 from peerrel.backtest import PEER_SCHEMES, Backtest, book_signal, eligible
-from peerrel.accounting import realised_pnl, scaled_cost_inputs
+from peerrel.accounting import industry_exposure, realised_pnl, scaled_cost_inputs
 from peerrel.portfolio import trade_cost
 from peerrel.signals.peers import resolve_small_groups
 from peerrel.signals.scores import theme_scores
@@ -104,14 +104,15 @@ class BacktestV2(Backtest):
                                       borrow_m=borrow_m)
                 dw = w - w0
                 c = trade_cost(dw, hs, vol_d, adv, opt) * cfg.cost_multiplier
-                c += float((np.abs(exit_w) * 0.002).sum())
+                c += float((np.abs(exit_w) * 0.002).sum()) * cfg.cost_multiplier
                 gross_pnl = realised_pnl(w, x["ret_fwd"].to_numpy())
                 net_dollar = float(w.sum())
                 short = np.where(w < 0, -w, 0.0)
                 borrow = float((tier_bps / 1e4 / 12) @ short) if tiered else cfg.borrow_bps / 1e4 / 12 * float(short.sum())
                 excess = gross_pnl - net_dollar * (rf_next if np.isfinite(rf_next) else 0.0) - borrow - c
                 row = {"date": t, "book": b, "excess_ret": excess, "gross_ret": gross_pnl, "cost": c, "borrow": borrow,
-                       "turnover": float(np.abs(dw).sum()) / 2, "gross_exposure": float(np.abs(w).sum()),
+                       "turnover": float((np.abs(dw).sum() + np.abs(exit_w).sum()) / 2),
+                       "turnover_in_universe": float(np.abs(dw).sum() / 2), "gross_exposure": float(np.abs(w).sum()),
                        "net_dollar": net_dollar, "n_long": int((w > 0).sum()), "n_short": int((w < 0).sum()),
                        "exante_vol": float(np.sqrt(np.sum((L.T @ w) ** 2) + np.sum(d * w**2)) * np.sqrt(252)),
                        "beta_exante": float(beta @ w), "n_universe": len(order), "rf": rf_next,
@@ -122,6 +123,7 @@ class BacktestV2(Backtest):
                     vs = sm.variance_split(w, smodel)
                     row.update({f"var_{k}": v * 21 for k, v in vs.items()})
                     row["exante_vol_style_model"] = float(np.sqrt(vs["total"] * 252))
+                row.update(industry_exposure(w, groups["FF49"]))
                 rows.append(row)
                 held = pd.Series(w, index=order)
                 held = held[held != 0]

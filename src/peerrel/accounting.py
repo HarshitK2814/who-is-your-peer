@@ -15,3 +15,17 @@ def realised_pnl(weights, returns):
     if np.any((w != 0) & ~np.isfinite(r)):
         raise ValueError('missing forward return on held position; resolve data/delisting first')
     return float(w @ np.where(np.isfinite(r), r, 0.))
+
+
+def industry_exposure(weights, groups):
+    """Absolute net exposure by original industry; missing classifications remain visible."""
+    import pandas as pd
+    w = np.asarray(weights, dtype=float)
+    labels = np.asarray(groups)
+    if w.ndim != 1 or labels.shape != w.shape or not np.isfinite(w).all():
+        raise ValueError("aligned finite weights and industry labels required")
+    frame = pd.DataFrame({"weight": w, "industry": pd.Series(labels).fillna("UNCLASSIFIED").astype(str)})
+    by_group = frame.groupby("industry")["weight"].sum()
+    return {"industry_net_abs_sum": float(by_group.abs().sum()),
+            "industry_net_abs_max": float(by_group.abs().max()) if len(by_group) else 0.,
+            "industry_unclassified_gross": float(frame.loc[frame.industry == "UNCLASSIFIED", "weight"].abs().sum())}

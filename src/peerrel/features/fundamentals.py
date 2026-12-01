@@ -203,7 +203,9 @@ def period_characteristics(facts: pd.DataFrame) -> pd.DataFrame:
     nef = filled["equity_issued_ttm"] - filled["equity_repurchased_ttm"] + filled["debt_issued_ttm"] \
         - filled["debt_repaid_ttm"] + filled["st_debt_net_ttm"]
     nef = nef.where(V["cfo_ttm"].notna())
-    res["ext_financing_neg"] = out(-nef / avg_assets, A["cfo_ttm"], *a_avg)
+    component_avail = A[comps].where(V[comps].notna()).max(axis=1)
+    financing_avail = pd.concat([A["cfo_ttm"], component_avail], axis=1).max(axis=1)
+    res["ext_financing_neg"] = out(-nef / avg_assets, financing_avail, *a_avg)
     res["asset_growth_neg"] = out(-(V["assets"] / V_l4["assets"] - 1), *a_avg)
 
     # --- Growth
@@ -238,12 +240,12 @@ def point_in_time(period: pd.DataFrame, month_ends: pd.DatetimeIndex, max_age_mo
     `max_age_months` (period end vs t) are treated as missing. For characteristics listed in
     `with_period`, the chosen period key is returned as column `m_<char>`."""
     chars = [c for c in period.columns if not c.startswith("avail_")]
-    grid_m = pd.DataFrame({"date": month_ends})
+    grid_m = pd.DataFrame({"date": pd.DatetimeIndex(month_ends).astype("datetime64[ns]")})
     frames = []
     for c in chars:
         s = period[[c, f"avail_{c}"]].dropna().reset_index()
         s = s.rename(columns={f"avail_{c}": "avail"})
-        s["known"] = s["avail"] + pd.Timedelta(days=1)
+        s["known"] = pd.to_datetime(s["avail"]).astype("datetime64[ns]") + pd.Timedelta(days=1)
         s = s.sort_values(["cik", "known", "m"])
         # a row is only relevant if it advances the latest known period end for that firm
         s = s[s["m"] >= s.groupby("cik")["m"].cummax()].drop_duplicates(["cik", "known"], keep="last")

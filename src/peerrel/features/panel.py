@@ -3,7 +3,7 @@
 Timing convention (the bar the signal is computed on)
 -----------------------------------------------------
 * `date` is a calendar month-end t. All features use prices up to and including the last
-  trading day <= t and fundamentals filed strictly before t.
+  trading day <= t and fundamentals filed strictly before that signal day.
 * Trades are assumed at the close of the FIRST trading day after t ("t+1").
 * `ret_fwd` is the total return from the t+1 close to the close of the first trading day
   after the next month-end. It is the *outcome* for the position formed at t and is the
@@ -82,8 +82,10 @@ def build_panel(period_chars: pd.DataFrame, px: pd.DataFrame, companies: pd.Data
     cal = trading_calendar(px)
     end = end or str(cal[-1].date())
     months = month_end_map(cal, start, end)
-    pit = point_in_time(period_chars, pd.DatetimeIndex(months["date"]), with_period=("shares_out",))
-    pit = pit.reset_index().merge(companies[["cik", "ticker"]], on="cik", how="inner")
+    pit = point_in_time(period_chars, pd.DatetimeIndex(months["signal_day"]), with_period=("shares_out",))
+    pit = pit.reset_index().merge(months[["date", "signal_day"]], left_on="date", right_on="signal_day")
+    pit = pit.drop(columns=["date_x", "signal_day"]).rename(columns={"date_y": "date"})
+    pit = pit.merge(companies[["cik", "ticker"]], on="cik", how="inner")
 
     mkt = market_features(px, months).reset_index()
     panel = pit.merge(mkt, on=["date", "ticker"], how="inner")

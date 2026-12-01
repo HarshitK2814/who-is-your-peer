@@ -30,4 +30,4 @@ def test_parity_first_three_months():
     v1 = v1[v1.book == "C_FF49"].set_index("date").loc[dates]
     got = res.set_index("date")
     assert (got["excess_ret"] - v1["excess_ret"]).abs().max() < 5e-5
-    assert (got["turnover"] - v1["turnover"]).abs().max() < 5e-4
+    assert (got["turnover_in_universe"] - v1["turnover"]).abs().max() < 5e-4

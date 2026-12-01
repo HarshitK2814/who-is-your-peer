@@ -1,6 +1,6 @@
 # Who Is Your Peer?
 
-### An asset manager says in SEC filings that "sector bets do not add value over the long term". We rebuilt its five-theme stock model from free XBRL filings and tested the claim with a locked out-of-sample period.
+### An asset manager says in SEC filings that "sector bets do not add value over the long term". We reconstructed a five-theme peer model from free data; historical results need revalidation.
 
 ![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![Data](https://img.shields.io/badge/data-100%25%20free%20(SEC%20XBRL)-2ea44f)
@@ -10,9 +10,9 @@
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
 > **TL;DR.** A quantitative equity group ranks stocks on five themes *relative to industry peers* and tells
-> investors that sector bets add nothing. We rebuilt the composite from as-first-reported SEC XBRL data, split it
-> into a **within-industry** book and an **industry-bet** book under four peer definitions, and traded each
-> beta-neutral with a risk model, an optimiser and realistic costs. **In the locked 2020-23 test the industry-bet
+> investors that sector bets add nothing. We approximated the composite from SEC XBRL data, split it
+> into a **within-industry** book and an **industry-bet** book under four peer definitions, and simulated each
+> beta-neutral with a risk model, an optimiser and assumed costs. **In the locked 2020-23 test the industry-bet
 > book earned a net Sharpe of 0.68 (95% CI -0.31 to 1.67)**, positive under all four peer definitions (0.60-0.71),
 > but not significant at 5% after Romano-Wolf adjustment (p = 0.085). A post-hoc audit then found the "beta-neutral"
 > book had leaked a 0.19 market beta; hedging it with past data cut the Sharpe to 0.46.
@@ -26,7 +26,9 @@ browser and adds three 3D views: an industry landscape, a 1,000-stock peer map a
 
 ## Rigor update (2026-12-01)
 
-**Historical results below are preserved, not rerun under the corrected accounting.** The 2× cost
+**Historical results below are archival and not validated under the corrected timing and accounting.** A weekend month-end could admit filings after the signal close; one financing feature could use a component before its filing date. Cached panels and results require rebuilding, and the old 2× stress is invalid. Do not treat the historical test, figures, or explorer as validated performance. The 2020–23 period is now seen, not a fresh test.
+
+**No historical results have been rerun under the corrected accounting.** The 2Ã— cost
 stress used the old objective, which scaled the spread twice; its reported Sharpe is historical and
 is not a validated result of the corrected stress. At multiplier 1 the objective is unchanged.
 The old runners also treated missing forward returns as zero, including for held securities. The
@@ -36,7 +38,7 @@ than treating them as zero. It can still be affected by selection into observed 
 
 The spread and volatility inputs to both optimizers now scale once with the cost multiplier, so
 both spread and square-root impact in the objective match the multiplier applied to realized trading
-cost. The separate forced-exit charge remains 20 bp and is not multiplied. The current diagnostic
+cost. The separate forced-exit charge is 20 bp times the cost multiplier; it remains a flat assumption with no impact estimate. The current diagnostic
 covers the cached panel: 580,660 rows and 4,489 missing forward returns; this is all panel rows,
 not the count of missing held positions or delistings. Of these, 4,455 are in the final
 cached signal month (August 2026), whose next-month outcomes are unavailable in this panel;
@@ -44,20 +46,20 @@ the remaining 34 occur earlier. Reproduce it with
 `python scripts/rigor_diagnostics.py`; see [`results/rigor/`](results/rigor/) and
 [`research/rigor_evidence.md`](research/rigor_evidence.md). This check does not calculate PnL.
 
-**Seen data and independence.** V1 development and validation (2012–2019) were examined before its
-freeze; the 2020–2023 test was computed after that freeze but has since been seen. The v1 recent
-results through 2026-07 were also seen. V2 explicitly treats 2012–2019 as design data and
-2020–2026-07 as seen and descriptive; only prospective tracking from the November 2026 signal was
+**Seen data and independence.** V1 development and validation (2012â€“2019) were examined before its
+freeze; the 2020â€“2023 test was computed after that freeze but has since been seen. The v1 recent
+results through 2026-07 were also seen. V2 explicitly treats 2012â€“2019 as design data and
+2020â€“2026-07 as seen and descriptive; only prospective tracking from the November 2026 signal was
 identified as unseen at the v2 freeze. A frozen protocol does not make an already observed period
 fresh evidence for subsequent changes. No new out-of-sample performance is claimed here.
 
 **Timing and limitations.** Features use information through the last trading day of month t;
-filings use the project's next-day availability convention. The assumed fill is the close of the
+filings are usable on the calendar day after the filed date and must be available by the actual signal trading day. The API filed date is a proxy, not an independently verified acceptance timestamp or earlier earnings release. The assumed fill is the close of the
 first trading day after month-end, and returns run to the corresponding next-month close. The
 look-ahead tests cover selected transformations, not every data vintage or execution assumption.
 The price universe excludes many delisted firms; missing-return rejection cannot recover delisting
 proceeds or correct survivorship. Static classifications may not represent historical industries.
-Turnover excludes forced exits; their flat cost omits impact and the stress multiplier. Portfolio
+Turnover now includes forced exits; their flat cost still omits impact. Portfolio
 weights drift using gross PnL rather than net NAV, and the monthly risk-free and borrow conventions
 are approximations. Borrow availability, recalls, fees and execution capacity are assumed, not
 observed; optimizer tolerances and fallback behavior need further audit. Industry-relative scores
@@ -71,12 +73,23 @@ point-in-time vintage. [MSCI's index policies](https://app2.msci.com/eqb/methodo
 discuss price and index maintenance policies, which do not establish an executable delisting price.
 See the evidence note for which source passages were actually read.
 
+
+## Current reconstruction and boundaries
+
+The [2020 N-CSR advisor report](https://www.sec.gov/Archives/edgar/data/1409957/000110465921029823/tm213573d6_ncsr.htm) states five themes—growth, quality, management decisions, sentiment and valuation—industry-relative selection, long high/short low, and an aim of sector neutrality **at that time**. The [April 2026 summary prospectus](https://www.sec.gov/Archives/edgar/data/1409957/000140995726000023/f44872d1.htm) defines neutrality in terms of general market risk, describes peer-relative growth and valuation, and permits industry emphasis. Neither discloses our formulas, weights, optimizer, borrow assumptions or trading rules. The 2020 aim is not a current sector-neutral mandate; beta-only and industry-neutral books are separate research variants. The industry-neutral constraint uses pooled peer labels, not a literal disclosed sector classification.
+
+Our implementation ranks 15 proxies within peers and averages available theme scores; it is a reconstruction. It uses month-end signal close and the next trading day's close as a modeled fill, with a 63-day spread proxy, square-root impact, 25 bp/year flat short borrow, $100m NAV and 5% ADV position cap in the base config. Exit cost is assumed 20 bp per dollar traded, scaled with the stress multiplier. Borrow availability, recalls, financing, market impact at exits and true capacity are not observed. Assumed close fills are not executable quotes. Long and short portfolio returns are simulations, not real-money results.
+
+V1 development is 2012-01–2016-12, validation 2017-01–2019-12, historical test 2020-01–2023-12, and recent 2024-01 onward. V2 design is 2012-01–2019-12, seen periods are 2020-01–2026-10, and its prospective forward starts 2026-11. All previously run periods are seen. Frozen preregistrations and output files remain unchanged; implementation corrections are not a newly preregistered test.
+
+A rebuilt panel is required to apply timing changes: old cached data do not update themselves. SEC Company Facts is a current aggregation, not a complete historical snapshot: original acceptance times, corrections, custom tags, early earnings releases, historical classifications, delisting-inclusive returns and borrow are not fully supplied by this pipeline. First-reported values and a one-calendar-day delay are conservative conventions, not proof of a true data vintage. A missing held return now fails the run; it cannot repair missing delisting proceeds or survivorship. New return output reports FF49 net absolute sum, maximum absolute industry net weight, and unclassified gross exposure; these are ex-ante positions, not realized factor exposures. See [rigor evidence](research/rigor_evidence.md) for source access and outstanding work.
+
 ## 1. The research: what the filings say
 
 | Filing | Quote (verbatim) |
 |---|---|
 | N-CSR, filed 2021-03-01 | the model evaluates stocks on growth, quality, management decisions, sentiment and valuation, **relative to industry peers**, and *"sector bets do not add value over the long term"* |
-| 497K, 2026 | the market-neutral fund commits only to **beta** neutrality, not industry neutrality |
+| 497K, 2026 | defines market neutrality in terms of general market risk (beta); it may emphasize industries |
 
 Every quote, accession number and what we take from it: [`research/institutional_methodology.md`](research/institutional_methodology.md).
 
@@ -104,10 +117,10 @@ flowchart LR
 
 | Step | What we did |
 |---|---|
-| Point-in-time data | as-first-reported XBRL values available from filing date + 1; YTD flows differenced to quarters; ×1000 share-scale errors detected and fixed |
+| Point-in-time data | as-first-reported XBRL values available from filing date + 1; YTD flows differenced to quarters; Ã—1000 share-scale errors detected and fixed |
 | Signals | rank-Gaussian scores within peers for 15 characteristics in 5 themes; composite split exactly into within (W) and between (B) parts |
 | Peers | Fama-French 12 and 49, SIC 3-digit, and Ward clusters on residual returns refitted each December |
-| Portfolio | beta-neutral long/short, gross ≤ 200%, 1% name cap, ADV cap, spread + square-root impact, 25 bp borrow, $100M NAV |
+| Portfolio | beta-neutral long/short, gross â‰¤ 200%, 1% name cap, ADV cap, spread + square-root impact, 25 bp borrow, $100M NAV |
 | Inference | HAC Sharpe-difference tests, Romano-Wolf step-down, Holm, FF5+UMD spanning regressions, deflated Sharpe |
 
 ## 4. Results (locked test 2020-23, 48 months, net of costs)
@@ -120,10 +133,10 @@ flowchart LR
 
 ![Peer definitions](results/figures/readme_peers.png)
 
-* **Historical sensitivity:** test Sharpe 0.63-0.70 across 2× costs, a top-500 universe and a no-momentum composite (the 2× cost objective had the scaling bug described above); in the top 500
+* **Historical sensitivity:** test Sharpe 0.63-0.70 across 2Ã— costs, a top-500 universe and a no-momentum composite (the 2Ã— cost objective had the scaling bug described above); in the top 500
   it is significant (p = 0.004), labelled as a robustness check, not the primary test.
 * **Turn-taking:** industry bets won in 2020-23, stock picking within industries won in 2024-26 (-0.35 for B).
-* **The full composite has no reliable net alpha over 2012-26** (Sharpe ≈ 0): a value-tilted multi-factor that lost
+* **The full composite has no reliable net alpha over 2012-26** (Sharpe â‰ˆ 0): a value-tilted multi-factor that lost
   in the 2017-19 value drawdown.
 
 ## 5. What we learned (including post-hoc audits, labelled as such)
@@ -180,7 +193,7 @@ paper_trading/           monthly simulated-live portfolios (not real money)
 **Limitations** ([full list](research/limitations.md)): survivorship (measured above); current SIC codes; modelled
 costs; theme variables are our reconstruction; nothing here describes the manager's fund performance.
 
-**Sources:** N-CSR acc. 0001104659-21-029823 · 497K acc. 0001409957-26-000023 · N-CSR acc. 0001104659-19-068932.
+**Sources:** N-CSR acc. 0001104659-21-029823 Â· 497K acc. 0001409957-26-000023 Â· N-CSR acc. 0001104659-19-068932.
 Literature: [`research/literature_review.md`](research/literature_review.md).
 
 *Research artifact, not investment advice.*

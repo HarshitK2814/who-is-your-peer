@@ -1,4 +1,6 @@
-# Robustness (pre-registered variants; reported regardless of outcome)
+# Robustness (historical archive)
+
+**Invalid cost stress:** the 2× cost column used an incorrectly scaled optimization objective and is not valid evidence. All historical variants predate later timing and missing-return corrections and have not been revalidated. The figures below are preserved for audit only.
 
 Each variant is a full continuous backtest 2012-01 → 2026-07 with one pre-registered change. Tables:
 `results/tables/robustness_test.csv`, `robustness_full.csv` (`scripts/robustness.py`). Sharpe ratios are net and annualised.
